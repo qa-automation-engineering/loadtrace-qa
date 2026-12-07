@@ -35,6 +35,7 @@ services:
     <<: *api
     environment:
       <<: *config
+      LOADTRACE_EXTRA_QUERIES: "32"
   regressed:
     <<: *api
     environment:
