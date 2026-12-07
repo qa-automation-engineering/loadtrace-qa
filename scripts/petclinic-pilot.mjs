@@ -139,7 +139,7 @@ try {
   assert.ok(regression.findings.some(f => f.rule === 'history' && f.confirmed), 'must confirm application regression');
   await sleep(1200);
   const afterRegressed = await scans();
-  assert.ok(afterRegressed - afterHealthy >= 20 * regression.candidate.operations[operation].count,
+  assert.ok(afterRegressed - afterHealthy >= 32 * regression.candidate.operations[operation].count,
     'database scan counts must independently confirm the extra SQL work');
   assert.deepEqual(await requestOwner(regressed), baselineOwner);
 
