@@ -2,6 +2,12 @@ name: Release LoadTrace QA
 on:
   push:
     tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, for example v0.1.0
+        required: true
+        default: v0.1.0
 permissions:
   contents: write
   packages: write
@@ -13,6 +19,12 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Validate release coordinates
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
       - uses: actions/setup-go@v5
         with:
           go-version: "1.26.11"
@@ -40,7 +52,7 @@ jobs:
           push: true
           sbom: true
           provenance: true
-          tags: ghcr.io/${{ github.repository }}:${{ github.ref_name }}
+          tags: ghcr.io/${{ github.repository }}:${{ env.RELEASE_TAG }}
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
       - name: Verify the registry image and assemble release assets
         env:
@@ -60,4 +72,4 @@ jobs:
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "${GITHUB_REF_NAME}" release/* --verify-tag --generate-notes --title "LoadTrace QA ${GITHUB_REF_NAME}"
+        run: gh release create "$RELEASE_TAG" release/* --target "$GITHUB_SHA" --generate-notes --title "LoadTrace QA $RELEASE_TAG"
