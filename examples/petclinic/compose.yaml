@@ -1,0 +1,44 @@
+x-api: &api
+  image: loadtrace-petclinic-fixture:4.0.2
+  build: .
+  init: true
+  depends_on:
+    postgres:
+      condition: service_healthy
+  ports:
+    - "127.0.0.1::9966"
+  mem_limit: 700m
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+x-config: &config
+  SPRING_PROFILES_ACTIVE: postgres,spring-data-jpa
+  SPRING_DOCKER_COMPOSE_ENABLED: "false"
+  POSTGRES_URL: jdbc:postgresql://postgres/petclinic
+  POSTGRES_USER: petclinic
+  POSTGRES_PASS: local-fixture
+services:
+  postgres:
+    image: postgres:16.8
+    environment:
+      POSTGRES_DB: petclinic
+      POSTGRES_USER: petclinic
+      POSTGRES_PASSWORD: local-fixture
+    volumes:
+      - ./seed.sql:/docker-entrypoint-initdb.d/loadtrace-fixture.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "petclinic", "-d", "petclinic"]
+      interval: 2s
+      timeout: 2s
+      retries: 45
+    mem_limit: 512m
+  healthy:
+    <<: *api
+    environment:
+      <<: *config
+  regressed:
+    <<: *api
+    environment:
+      <<: *config
+      SPRING_SQL_INIT_MODE: never
+      LOADTRACE_EXTRA_QUERIES: "20"
+    profiles: [pilot]

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0
+
+- Combine per-operation p95, p99 and error budgets with trusted historical measurements in one pull-request check.
+- Report budget and history coverage independently. Confirm the same operation, metric and rule before blocking.
+- Save an offline HTML report and replayable evidence.
+- Add a PostgreSQL-backed Spring PetClinic acceptance fixture and a protected-base policy workflow example.
+- Unversioned and schema-1 configurations retain the v0.2.0 behaviour.
+
 ## 0.2.0
 
 - Compare API performance in pull requests with trusted historical runs from the base branch.

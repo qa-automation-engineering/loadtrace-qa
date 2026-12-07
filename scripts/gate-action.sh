@@ -39,7 +39,7 @@ if [[ "$GATE_MODE" == baseline ]]; then
     done
     printf 'verdict=baseline_recorded\n' >> "$GITHUB_OUTPUT"
     exit 0
-else
+elif ! jq -e '.schema == 2 and .history == "off"' "$GATE_CONFIG" >/dev/null; then
     [[ "$GATE_BASELINE_WORKFLOW" =~ ^[A-Za-z0-9._-]+\.ya?ml$ ]]
     # Resolve the workflow by exact file name to avoid a fuzzy run-list match.
     workflow=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$GATE_BASELINE_WORKFLOW" --jq .id)
@@ -73,6 +73,7 @@ else
     done <<< "$run_list"
 fi
 
+export LOADTRACE_ACTION_REVISION="${GITHUB_ACTION_REF:-}"
 exit_code=0
 "$scratch/loadtrace" gate --config "$GATE_CONFIG" --workload "$GATE_WORKLOAD" \
   --mode "$GATE_MODE" --history "$scratch/history" --output "$scratch/evidence" --revision "$GITHUB_SHA" \

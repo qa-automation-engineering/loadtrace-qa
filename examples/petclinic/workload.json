@@ -1,0 +1,9 @@
+{
+  "openapi": "3.1.0",
+  "info": {"title": "PetClinic owner detail fixture", "version": "1.0.0"},
+  "paths": {
+    "/petclinic/api/owners/1": {
+      "get": {"responses": {"200": {"description": "Owner details"}}}
+    }
+  }
+}

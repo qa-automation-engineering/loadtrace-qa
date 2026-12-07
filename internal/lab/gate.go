@@ -24,21 +24,25 @@ const (
 // GateConfig is trusted repository configuration. Operations map stable k6
 // step labels to operator-supplied route templates, never captured URLs.
 type GateConfig struct {
-	Environment           string            `json:"environment"`
-	Target                string            `json:"target"`
-	Profile               string            `json:"profile"`
-	Rate                  int               `json:"rate"`
-	Seconds               int               `json:"seconds"`
-	Seed                  int               `json:"seed"`
-	Operations            map[string]string `json:"operations"`
-	MinSamples            int               `json:"min_samples"`
-	MinBaseline           int               `json:"min_baseline"`
-	MaxBaseline           int               `json:"max_baseline"`
-	MinDeltaMS            float64           `json:"min_delta_ms"`
-	MinDeltaPercent       float64           `json:"min_delta_percent"`
-	MinErrorPoints        float64           `json:"min_error_points"`
-	RateTolerancePercent  float64           `json:"rate_tolerance_percent"`
-	IncludePublicWorkload bool              `json:"include_public_workload,omitempty"`
+	Schema                int                   `json:"schema,omitempty"`
+	History               GateControl           `json:"history,omitempty"`
+	Budget                GateControl           `json:"budget,omitempty"`
+	Budgets               map[string]GateBudget `json:"budgets,omitempty"`
+	Environment           string                `json:"environment"`
+	Target                string                `json:"target"`
+	Profile               string                `json:"profile"`
+	Rate                  int                   `json:"rate"`
+	Seconds               int                   `json:"seconds"`
+	Seed                  int                   `json:"seed"`
+	Operations            map[string]string     `json:"operations"`
+	MinSamples            int                   `json:"min_samples"`
+	MinBaseline           int                   `json:"min_baseline"`
+	MaxBaseline           int                   `json:"max_baseline"`
+	MinDeltaMS            float64               `json:"min_delta_ms"`
+	MinDeltaPercent       float64               `json:"min_delta_percent"`
+	MinErrorPoints        float64               `json:"min_error_points"`
+	RateTolerancePercent  float64               `json:"rate_tolerance_percent"`
+	IncludePublicWorkload bool                  `json:"include_public_workload,omitempty"`
 }
 
 var gateName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
@@ -86,13 +90,14 @@ func (c *GateConfig) Validate() error {
 		}
 		labels[label] = true
 	}
-	return nil
+	return c.validateControls(labels)
 }
 
 type GateSample struct {
 	Schema        int                `json:"schema"`
 	ID            string             `json:"id"`
 	Revision      string             `json:"revision"`
+	Engine        string             `json:"engine,omitempty"`
 	Created       time.Time          `json:"created"`
 	ComparableKey string             `json:"comparable_key"`
 	State         string             `json:"state"`
@@ -109,7 +114,7 @@ func (c GateConfig) Observe(run Run) GateSample {
 		Operations                                     map[string]string
 	}{c.Environment, run.Config.Target, run.Config.Scenario, run.Engine, run.Config.Profile,
 		run.Config.Rate, run.Config.Seconds, run.Config.Seed, c.Operations})
-	s := GateSample{Schema: GateSchema, ID: run.ID, Revision: run.Config.Revision, Created: run.Created, ComparableKey: key,
+	s := GateSample{Schema: GateSchema, ID: run.ID, Revision: run.Config.Revision, Engine: run.Engine, Created: run.Created, ComparableKey: key,
 		State: run.State, Dropped: run.Overall.Dropped, Operations: map[string]Summary{}}
 	if run.Config.Target != c.Target || run.Config.Rate != c.Rate || run.Config.Seconds != c.Seconds ||
 		run.Config.Profile != c.Profile || run.Config.Seed != c.Seed || run.Config.Scenario == "" || run.Engine == "" {
@@ -124,6 +129,9 @@ func (c GateConfig) Observe(run Run) GateSample {
 }
 
 type GateFinding struct {
+	Rule         string   `json:"rule,omitempty"`
+	Limit        *float64 `json:"limit,omitempty"`
+	Confirmed    bool     `json:"confirmed,omitempty"`
 	Operation    string   `json:"operation"`
 	Metric       string   `json:"metric"`
 	Baseline     float64  `json:"baseline"`
@@ -134,13 +142,18 @@ type GateFinding struct {
 }
 
 type GateResult struct {
-	Status       GateStatus    `json:"status"`
-	Reason       string        `json:"reason"`
-	NeedsRepeat  bool          `json:"needs_repeat"`
-	Baseline     []GateSample  `json:"baseline"`
-	Candidate    GateSample    `json:"candidate"`
-	Confirmation *GateSample   `json:"confirmation,omitempty"`
-	Findings     []GateFinding `json:"findings"`
+	Schema               int                   `json:"schema,omitempty"`
+	Controls             map[string]GateCheck  `json:"controls,omitempty"`
+	Budgets              map[string]GateBudget `json:"budgets,omitempty"`
+	RejectedHistory      map[string]int        `json:"rejected_history,omitempty"`
+	RequiredInsufficient bool                  `json:"required_insufficient,omitempty"`
+	Status               GateStatus            `json:"status"`
+	Reason               string                `json:"reason"`
+	NeedsRepeat          bool                  `json:"needs_repeat"`
+	Baseline             []GateSample          `json:"baseline"`
+	Candidate            GateSample            `json:"candidate"`
+	Confirmation         *GateSample           `json:"confirmation,omitempty"`
+	Findings             []GateFinding         `json:"findings"`
 }
 
 func (c GateConfig) usable(s GateSample) bool {
@@ -159,18 +172,31 @@ func (c GateConfig) usable(s GateSample) bool {
 func (c GateConfig) BaselineEligible(s GateSample) bool { return c.usable(s) }
 
 func (c GateConfig) comparable(a, b GateSample) bool {
-	if !c.usable(b) || a.ComparableKey != b.ComparableKey || a.ID == b.ID {
-		return false
+	return c.rejection(a, b) == ""
+}
+
+func (c GateConfig) rejection(a, b GateSample) string {
+	switch {
+	case a.ID == b.ID:
+		return "duplicate_run"
+	case b.Engine != "" && a.Engine != "" && a.Engine != b.Engine:
+		return "different_engine"
+	case a.ComparableKey != b.ComparableKey:
+		return "different_workload_or_environment"
+	case b.Dropped != 0:
+		return "dropped_iterations"
+	case !c.usable(b):
+		return "invalid_or_insufficient_sample"
 	}
 	for _, op := range c.Operations {
 		if math.Abs(a.Operations[op].RPS-b.Operations[op].RPS) > b.Operations[op].RPS*c.RateTolerancePercent/100 {
-			return false
+			return "different_achieved_rate"
 		}
 	}
-	return true
+	return ""
 }
 
-func (c GateConfig) Evaluate(candidate GateSample, history []GateSample, repeat *GateSample) GateResult {
+func (c GateConfig) evaluateHistory(candidate GateSample, history []GateSample, repeat *GateSample) GateResult {
 	r := GateResult{Status: GateInsufficient, Candidate: candidate, Confirmation: repeat}
 	if candidate.State != "completed" {
 		r.Status, r.Reason = GateError, "candidate run did not complete"
@@ -184,7 +210,18 @@ func (c GateConfig) Evaluate(candidate GateSample, history []GateSample, repeat 
 	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Created.After(sorted[j].Created) })
 	seen := map[string]bool{}
 	for _, base := range sorted {
-		if seen[base.ID] || !c.comparable(candidate, base) || (repeat != nil && base.ID == repeat.ID) {
+		reason := c.rejection(candidate, base)
+		switch {
+		case seen[base.ID], repeat != nil && base.ID == repeat.ID:
+			reason = "duplicate_run"
+		}
+		if reason != "" {
+			if c.Schema == 2 {
+				if r.RejectedHistory == nil {
+					r.RejectedHistory = map[string]int{}
+				}
+				r.RejectedHistory[reason]++
+			}
 			continue
 		}
 		seen[base.ID] = true

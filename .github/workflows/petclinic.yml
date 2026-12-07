@@ -1,0 +1,60 @@
+name: PetClinic PostgreSQL acceptance
+on:
+  pull_request:
+    paths:
+      - 'cmd/loadtrace/**'
+      - 'internal/lab/**'
+      - 'examples/petclinic/**'
+      - 'scripts/petclinic-pilot.mjs'
+      - '.github/workflows/petclinic.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'cmd/loadtrace/**'
+      - 'internal/lab/**'
+      - 'examples/petclinic/**'
+      - 'scripts/petclinic-pilot.mjs'
+      - '.github/workflows/petclinic.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PETCLINIC_PILOT: 'true'
+      COMPOSE_PROJECT_NAME: 'loadtrace-petclinic-${{ github.run_id }}'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.13.0'
+      - name: Build baseline and candidate stand
+        run: |
+          mkdir -p test-output/petclinic
+          export PETCLINIC_BUILD_START="$(date +%s)"
+          docker compose -f examples/petclinic/compose.yaml build healthy
+          bash examples/petclinic/start.sh
+          printf 'stand_ready_seconds=%s\n' "$(($(date +%s) - PETCLINIC_BUILD_START))" > test-output/petclinic/stand-time.txt
+      - name: Build LoadTrace
+        run: |
+          mkdir -p bin
+          go build -o bin/loadtrace ./cmd/loadtrace
+          GOBIN="$PWD/bin" go install go.k6.io/k6/v2@v2.4.0
+      - name: Measure, confirm, replay and verify PostgreSQL evidence
+        run: LOADTRACE_K6="$PWD/bin/k6" node scripts/petclinic-pilot.mjs
+      - name: Keep raw aggregate evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: petclinic-performance-evidence
+          path: test-output/petclinic/
+      - name: Remove disposable stack
+        if: always()
+        run: docker compose -f examples/petclinic/compose.yaml --profile pilot down --volumes --remove-orphans

@@ -10,11 +10,11 @@ Run a k6 load test, see where API requests spend time, and share the evidence.
 
 LoadTrace QA combines k6 workloads, a local dashboard and evidence-linked reports. Run the built-in demos or import an API you operate. The default workflow runs without an LLM account.
 
-**Performance checks for pull requests.** Compare per-endpoint p95 and error rates with trusted runs from your main branch. LoadTrace reruns suspected regressions and keeps replayable evidence. [Set up the GitHub Actions gate](docs/performance-gate.md).
+**Catch API regressions before merge.** A pull request can check per-route latency and error budgets alongside measurements from trusted main runs. LoadTrace repeats a suspected breach and attaches an offline report and replay package. [Try the PostgreSQL-backed PetClinic example](examples/petclinic/README.md) · [Configure the GitHub Actions gate](docs/performance-gate.md).
 
 ## Quick start
 
-Download `compose.yaml` and `image.txt` from the [release assets](https://github.com/qa-automation-engineering/loadtrace-qa/releases/tag/v0.1.0) into the same directory. With Docker Compose on Linux or macOS, run:
+Download `compose.yaml` and `image.txt` from the [release assets](https://github.com/qa-automation-engineering/loadtrace-qa/releases/latest) into the same directory. With Docker Compose on Linux or macOS, run:
 
 ```sh
 export LOADTRACE_IMAGE="$(tr -d '\r\n' < image.txt)"

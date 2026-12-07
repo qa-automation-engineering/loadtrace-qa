@@ -1,0 +1,21 @@
+{
+  "schema": 2,
+  "environment": "petclinic-postgres-ci-v1",
+  "target": "petclinic",
+  "profile": "ramp",
+  "rate": 40,
+  "seconds": 9,
+  "seed": 1,
+  "operations": {"step-1": "GET /petclinic/api/owners/{id}"},
+  "history": "required",
+  "budget": "required",
+  "budgets": {"GET /petclinic/api/owners/{id}": {"p95_ms": 150, "error_percent": 0.5}},
+  "min_baseline": 5,
+  "max_baseline": 10,
+  "min_samples": 200,
+  "min_delta_ms": 10,
+  "min_delta_percent": 50,
+  "min_error_points": 1,
+  "rate_tolerance_percent": 20,
+  "include_public_workload": true
+}
