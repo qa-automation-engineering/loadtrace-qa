@@ -34,9 +34,17 @@ jobs:
           GOBIN="$PWD/bin" go install go.k6.io/k6/v2@v2.4.0
       - name: Exercise unchanged, delayed, fixed and local replay
         run: |
-          curl --fail --show-error --silent --retry 2 --max-time 60 \
-            https://repo.maven.apache.org/maven2/org/wiremock/wiremock-standalone/3.13.1/wiremock-standalone-3.13.1.jar \
-            --output "$RUNNER_TEMP/wiremock.jar"
+          artifact=org/wiremock/wiremock-standalone/3.13.1/wiremock-standalone-3.13.1.jar
+          jar="$RUNNER_TEMP/wiremock.jar"
+          digest=bdf4c705e7fd61c778e59a19f75396eac4520efeabfac97643a53979bd4d5716
+          for mirror in https://maven-central.storage-download.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+            if curl --fail --show-error --silent --retry 1 --max-time 60 "$mirror/$artifact" --output "$jar" &&
+               printf '%s  %s\n' "$digest" "$jar" | sha256sum --check --status; then
+              break
+            fi
+            rm -f "$jar"
+          done
+          test -f "$jar"
           LOADTRACE_K6="$PWD/bin/k6" WIREMOCK_JAR="$RUNNER_TEMP/wiremock.jar" node scripts/gate-pilot.mjs
       - name: Retain evidence
         if: always()
