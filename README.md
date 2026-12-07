@@ -1,22 +1,25 @@
 # LoadTrace QA
 
-Run a load test. See where your API slows down.
+Run a k6 load test, see where API requests spend time, and share the evidence.
+
+**Connection pool demo: p99 dropped from 3,001 ms to 122 ms** in a paired GitHub Actions run. Both scenarios used the same 9-second ramp and target rate of 35 iterations/s. The saturated pool queued requests for a connection; the control brought peak observed wait from about 2,886 ms to 0.01 ms. These are measurements from the built-in demo. [Inspect the CI run](https://github.com/qa-automation-engineering/loadtrace-qa/actions/runs/47861408963).
 
 ![A real LoadTrace QA run, from start to connection pool diagnosis](docs/evidence/pool-demo.gif)
 
-[Open the report from this recorded run](docs/evidence/browser-report.html).
+[Open the report from the recorded demo](docs/evidence/browser-report.html) · [Download the release and paired-run data](https://github.com/qa-automation-engineering/loadtrace-qa/releases/tag/v0.1.0)
 
-LoadTrace QA combines a k6 workload, a local performance dashboard and evidence-linked diagnosis. Start with a built-in service, compare fault and control runs, then import an API you operate. The default workflow runs without an LLM account.
+LoadTrace QA combines k6 workloads, a local dashboard and evidence-linked reports. Run the built-in demos or import an API you operate. The default workflow runs without an LLM account.
 
 ## Quick start
 
-From the repository root with Docker and Docker Compose:
+Download `compose.yaml` and `image.txt` from the [release assets](https://github.com/qa-automation-engineering/loadtrace-qa/releases/tag/v0.1.0) into the same directory. With Docker Compose on Linux or macOS, run:
 
 ```sh
-docker compose up --build --wait
+export LOADTRACE_IMAGE="$(tr -d '\r\n' < image.txt)"
+docker compose pull && docker compose up --no-build --wait
 ```
 
-Open [localhost:8080](http://127.0.0.1:8080). Select **Connection pool · saturated** and start the run. The diagnosis links to observations of pool occupancy, peak queue and maximum wait. Run the control with the same profile to compare p99. Export HTML, Markdown or PDF when the run finishes.
+Open [localhost:8080](http://127.0.0.1:8080). Select **Connection pool · saturated** and start the run. Compare with the control using the same profile. Export HTML, Markdown or PDF when the run finishes.
 
 ```sh
 docker compose exec app loadtrace run --demo pool-fixed --max-p99 800 --max-errors 0
