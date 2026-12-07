@@ -4,7 +4,10 @@ import { chromium } from 'playwright-core';
 
 const output = process.env.BROWSER_OUTPUT || 'test-output/browser';
 await mkdir(output, { recursive:true });
-const browser = await chromium.launch({ executablePath:process.env.CHROMIUM || undefined, headless:true });
+const bundledLinuxBrowser = process.platform==='linux' && process.arch==='x64' && !process.env.CHROMIUM;
+const executablePath = process.env.CHROMIUM || (bundledLinuxBrowser ?
+  await (await import('@sparticuz/chromium')).default.executablePath() : undefined);
+const browser = await chromium.launch({ executablePath, headless:true });
 const page = await browser.newPage({ viewport:{width:1360,height:940}, reducedMotion:'reduce' });
 const errors=[];
 page.on('pageerror',error=>errors.push(error.message));

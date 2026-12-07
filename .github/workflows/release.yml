@@ -15,7 +15,7 @@ permissions:
   id-token: write
 jobs:
   release:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -36,7 +36,6 @@ jobs:
         run: |
           docker compose up -d --build --wait
           node scripts/acceptance.mjs
-          npx playwright-core install --with-deps chromium
           node scripts/browser.mjs
           docker compose down
       - uses: docker/login-action@v3

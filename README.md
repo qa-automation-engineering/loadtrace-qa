@@ -93,6 +93,6 @@ npm ci && npm run typecheck && npm run build
 go test ./... && go vet ./...
 ```
 
-Run `node demo.mjs` and `go run ./cmd/loadtrace serve` in separate terminals. Run `node scripts/acceptance.mjs` against the local app for three pairs per mode. Browser verification uses `npx playwright-core install chromium` and `node scripts/browser.mjs`. Set `CHROMIUM` to use an installed Chromium binary. Results are saved under `test-output/`.
+Run `node demo.mjs` and `go run ./cmd/loadtrace serve` in separate terminals. Run `node scripts/acceptance.mjs` against the local app for three pairs per mode. Run `node scripts/browser.mjs` for browser verification. Linux x64 uses pinned Chromium from the test dependencies. On other platforms, install Playwright Chromium with `npx playwright-core install chromium` or set `CHROMIUM` to an existing executable. Results are saved under `test-output/`.
 
 The project is MIT licensed. Bundled k6 is independently licensed, with its license included in the image. See [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md).
