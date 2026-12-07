@@ -1,0 +1,73 @@
+name: Finalize verified registry image
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Commit SHA with successful verification
+        required: true
+      digest:
+        description: Published GHCR digest including sha256 prefix
+        required: true
+      build_run:
+        description: Run ID of the image build and verification workflow
+        required: true
+      tag:
+        description: Version tag of the published image
+        required: true
+        default: v0.1.0
+permissions:
+  contents: write
+  actions: read
+jobs:
+  finalize:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+      RELEASE_SHA: ${{ inputs.revision }}
+      RELEASE_DIGEST: ${{ inputs.digest }}
+      RELEASE_BUILD_RUN: ${{ inputs.build_run }}
+    steps:
+      - name: Validate coordinates and verify CI and image build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$RELEASE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$RELEASE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          [[ "$RELEASE_BUILD_RUN" =~ ^[0-9]+$ ]]
+          result=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$RELEASE_SHA" --jq 'any(.workflow_runs[]; .conclusion == "success")')
+          [[ "$result" == true ]]
+          run_head=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_BUILD_RUN" --jq '.head_sha')
+          [[ "$run_head" == "$RELEASE_SHA" ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_BUILD_RUN/jobs" --jq '[.jobs[].steps[] | select(.name == "Run docker/build-push-action@v6" and .conclusion == "success")] | length' | grep -Eq '^[1-9][0-9]*$'
+          echo "LOADTRACE_IMAGE=ghcr.io/$GITHUB_REPOSITORY@$RELEASE_DIGEST" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.revision }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.13.0"
+      - name: Verify the public tag and image without registry credentials
+        run: |
+          tag_info=$(docker buildx imagetools inspect "ghcr.io/$GITHUB_REPOSITORY:$RELEASE_TAG")
+          actual=$(awk '$1 == "Digest:" {print $2; exit}' <<< "$tag_info")
+          [[ "$actual" == "$RELEASE_DIGEST" ]]
+          docker compose pull
+          docker compose up -d --no-build --wait
+          ACCEPTANCE_ROUNDS=1 node scripts/acceptance.mjs
+      - name: Package evidence and publish the verified release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir release
+          cp test-output/pool-report.* test-output/paired-runs.json release/
+          cp compose.yaml release/compose.yaml
+          printf '%s\n' "$LOADTRACE_IMAGE" > release/image.txt
+          printf '%s\n' "$RELEASE_SHA" > release/source-commit.txt
+          (cd release && sha256sum ./* > SHA256SUMS)
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" release/* --target "$RELEASE_SHA" --generate-notes --title "LoadTrace QA $RELEASE_TAG"
+      - name: Stop verification services
+        if: always()
+        run: |
+          if [[ -f compose.yaml ]]; then docker compose down; fi
