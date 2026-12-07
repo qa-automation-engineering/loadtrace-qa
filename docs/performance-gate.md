@@ -40,3 +40,17 @@ By default the evidence package contains the sanitized metric records, gate poli
 ## Pilot
 
 Run `LOADTRACE_K6=/path/to/k6 WIREMOCK_JAR=/path/to/wiremock-standalone-3.13.1.jar node scripts/gate-pilot.mjs` after building `bin/loadtrace`. The test uses a local WireMock GET endpoint and measures five baseline runs, unchanged code, a deliberate 120 ms delay, removal of the delay and a replay from the same package. It reports controlled results and replay time. Validate results and runner variability with real team traffic models before requiring the check.
+
+## Combine a budget and historical detection
+
+Set `"schema": 2` and set `history` and `budget` to `off`, `advisory` or `required`. A confirmed breach in any enabled control fails a blocking run. The required/advisory distinction applies to missing confidence: with `fail-insufficient: 'true'`, an inconclusive required control fails a blocking run, while an inconclusive advisory control is reported. Observe mode preserves the verdict and never blocks on a confirmed or inconclusive verdict in schema 2. Execution errors still follow the execution-error policy. Schema 1 and unversioned configurations keep the original behaviour.
+
+In `budgets`, index each object by its declared operation label. Values are `p95_ms`, `p99_ms`, and `error_percent` (0–100). Unset metrics are not budgeted. Budgets are inclusive, and comparisons use unrounded values. Each p99 measurement requires at least 1,000 requests. The existing per-run minimum applies to p95 and errors. The error-rate denominator includes all measured requests with HTTP 4xx, 5xx and network failures counted as errors. Dropped iterations affect coverage. Small samples and coarse error-rate increments limit how much a result tells you about rare failures.
+
+The budget can produce a verdict without a historical baseline. The history control still discloses an inconclusive verdict when enabled. The evidence includes `report.html`, `summary.md`, `gate.json` and the replay package. The HTML report opens locally. No data leaves the test environment during viewing.
+
+## Protect mandatory checks
+
+Use a workflow required by your branch rules and retain review ownership over the workflow and policy paths. Pin the tool action to an immutable SHA and test runner image to its registry digest. Load the policy and workload from the exact PR base SHA as in the [PetClinic workflow](../examples/petclinic/performance.yml). The candidate checkout is a separate directory. A protected workflow or ruleset enforces who can change the quality check. Merely making an editable check name required gives weaker assurance. Candidate code runs only on a temporary runner using disposable data and read-only workflow permissions. A controlled runner is still required for trusted signals.
+
+For a new policy, review the candidate policy and run it in observation against representative data before merging the change. Establish a new baseline from the trusted branch when the workload or environment changes. During rollback, pin v0.2.0 and restore the old configuration or use its original absolute thresholds. Start a fresh v0.2.0 baseline if newer snapshots include fields the older binary does not recognize.

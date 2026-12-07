@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -140,6 +141,9 @@ func gateMeasure(c lab.GateConfig, scenario, revision string) (lab.GateSample, e
 }
 
 func gateSummary(result lab.GateResult, bundled bool) string {
+	if result.Schema == 2 {
+		return budgetMarkdown(result, bundled)
+	}
 	var out strings.Builder
 	fmt.Fprintf(&out, "## LoadTrace QA · %s\n\n%s\n\n", result.Status, result.Reason)
 	fmt.Fprintf(&out, "Comparable runs: **%d**.\n\n", len(result.Baseline))
@@ -213,7 +217,7 @@ func gateBuild() string {
 	return revision
 }
 
-func gateCommand(args []string) (int, error) {
+func gateCommand(args []string) (exitCode int, commandErr error) {
 	flags := flag.NewFlagSet("gate", flag.ContinueOnError)
 	configPath := flags.String("config", "", "trusted gate config JSON")
 	workload := flags.String("workload", "", "local OpenAPI, HAR, or Postman file")
@@ -264,6 +268,21 @@ func gateCommand(args []string) (int, error) {
 	}
 	if err := c.Validate(); err != nil {
 		return 1, err
+	}
+	if c.Schema == 2 && *mode != "baseline" {
+		defer func() {
+			if commandErr == nil {
+				return
+			}
+			failed := lab.GateResult{Schema: 2, Status: lab.GateError, Reason: "the gate setup could not complete"}
+			_ = writeGateJSON(filepath.Join(*output, "gate.json"), failed)
+			_ = writeGateHTML(filepath.Join(*output, "report.html"), failed, false)
+			_ = os.WriteFile(filepath.Join(*output, "summary.md"), []byte(gateSummary(failed, false)), 0600)
+			if !*failExecution {
+				fmt.Fprintln(os.Stderr, commandErr)
+				exitCode, commandErr = 0, nil
+			}
+		}()
 	}
 	if c.Seed == 0 {
 		c.Seed = 1
@@ -337,6 +356,26 @@ func gateCommand(args []string) (int, error) {
 			result = c.Evaluate(candidate, history, &second)
 		}
 	}
+	normalizedConfig, err := json.Marshal(c)
+	if err != nil {
+		return 1, err
+	}
+	build := map[string]string{
+		"loadtrace_build": gateBuild(), "scenario": scenario.ID,
+		"policy_sha256":        fmt.Sprintf("%x", sha256.Sum256(normalizedConfig)),
+		"application_revision": *revision, "k6": candidate.Engine,
+	}
+	if safeDigest.MatchString(os.Getenv("LOADTRACE_ACTION_REVISION")) || regexp.MustCompile(`^[a-f0-9]{40}$`).MatchString(os.Getenv("LOADTRACE_ACTION_REVISION")) {
+		build["loadtrace_build"] = os.Getenv("LOADTRACE_ACTION_REVISION")
+	}
+	if runID := os.Getenv("GITHUB_RUN_ID"); regexp.MustCompile(`^[0-9]+$`).MatchString(runID) {
+		if repo := os.Getenv("GITHUB_REPOSITORY"); regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`).MatchString(repo) {
+			build["workflow_run"] = "https://github.com/" + repo + "/actions/runs/" + runID
+		}
+	}
+	if err := writeGateHTML(filepath.Join(*output, "report.html"), result, bundled != nil); err != nil {
+		return 1, err
+	}
 	selected := result.Baseline
 	if selected == nil {
 		selected = []lab.GateSample{}
@@ -346,7 +385,7 @@ func gateCommand(args []string) (int, error) {
 		content any
 	}{
 		{"gate.json", result}, {"baseline-used.json", selected}, {"replay-config.json", c},
-		{"build.json", map[string]string{"loadtrace_build": gateBuild(), "scenario": scenario.ID}},
+		{"build.json", build},
 	} {
 		if err := writeGateJSON(filepath.Join(*output, v.name), v.content); err != nil {
 			return 1, err
@@ -370,7 +409,7 @@ func gateCommand(args []string) (int, error) {
 			return 2, nil
 		}
 	case lab.GateInsufficient:
-		if *failInsufficient {
+		if *failInsufficient && (result.Schema != 2 || (*mode == "block" && result.RequiredInsufficient)) {
 			return 3, nil
 		}
 	case lab.GateError:
