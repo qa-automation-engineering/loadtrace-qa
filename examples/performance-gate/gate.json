@@ -1,0 +1,15 @@
+{
+  "environment": "ephemeral-linux-4cpu-v1",
+  "target": "orders",
+  "profile": "ramp",
+  "rate": 50,
+  "seconds": 20,
+  "operations": {"step-1": "GET /api/orders/{id}"},
+  "min_baseline": 5,
+  "max_baseline": 10,
+  "min_samples": 200,
+  "min_delta_ms": 20,
+  "min_delta_percent": 20,
+  "min_error_points": 1,
+  "rate_tolerance_percent": 15
+}

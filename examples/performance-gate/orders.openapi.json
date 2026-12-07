@@ -1,0 +1,11 @@
+{
+  "openapi": "3.1.0",
+  "info": {"title": "Orders performance fixture", "version": "1.0.0"},
+  "paths": {
+    "/api/orders/1": {
+      "get": {
+        "responses": {"200": {"description": "Order returned"}}
+      }
+    }
+  }
+}
