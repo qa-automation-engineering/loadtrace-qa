@@ -1,0 +1,99 @@
+name: PetClinic merge protection demo
+on:
+  pull_request:
+    branches: [loadtrace-petclinic-demo]
+  push:
+    branches: [loadtrace-petclinic-demo]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  gate:
+    name: PetClinic demo merge gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      COMPOSE_PROJECT_NAME: 'petclinic-${{ github.run_id }}'
+      LOADTRACE_IMAGE: ${{ vars.LOADTRACE_IMAGE || 'ghcr.io/qa-automation-engineering/loadtrace-qa@sha256:f2279ccb69f0e5f7f92bf39977769584327a8eaceeedf17807f16d03aa2914bc' }}
+    steps:
+      - name: Check out evaluated application
+        uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - name: Check out reviewed policy and workload
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: reviewed
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: qa-automation-engineering/loadtrace-qa
+          ref: ${{ vars.LOADTRACE_ACTION_SHA || 'd39c7571956cc6c7fbe90c8f1f9240b15a82bb4d' }}
+          path: loadtrace-action
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.11'
+      - name: Start disposable test services
+        run: |
+          bash candidate/examples/petclinic/start.sh
+      - name: Start released LoadTrace runner
+        run: |
+          docker pull "$LOADTRACE_IMAGE"
+          targets=$(jq -nc --arg origin "$PETCLINIC_HEALTHY" '{petclinic:{origin:$origin}}')
+          docker run --detach --rm --name "loadtrace-$GITHUB_RUN_ID" --network host \
+            -e LOADTRACE_BIND=127.0.0.1:18080 -e LOADTRACE_TARGETS="$targets" "$LOADTRACE_IMAGE"
+          for attempt in {1..30}; do
+            if curl -fsS --max-time 1 http://127.0.0.1:18080/health >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          docker logs --tail 40 "loadtrace-$GITHUB_RUN_ID" >&2
+          exit 1
+      - name: Record trusted baseline
+        id: baseline
+        if: github.ref == 'refs/heads/loadtrace-petclinic-demo' && github.event_name != 'pull_request'
+        uses: ./loadtrace-action
+        with:
+          url: http://127.0.0.1:18080
+          baseline-branch: loadtrace-petclinic-demo
+          gate-config: reviewed/examples/petclinic/gate.json
+          workload: reviewed/examples/petclinic/workload.json
+          gate-mode: baseline
+          baseline-samples: '5'
+      - name: Save baseline
+        if: steps.baseline.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: loadtrace-baseline
+          path: ${{ steps.baseline.outputs.evidence }}/baseline-*.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Evaluate candidate
+        if: github.event_name == 'pull_request'
+        id: candidate
+        uses: ./loadtrace-action
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          url: http://127.0.0.1:18080
+          baseline-branch: loadtrace-petclinic-demo
+          gate-config: reviewed/examples/petclinic/gate.json
+          workload: reviewed/examples/petclinic/workload.json
+          gate-mode: block
+          fail-insufficient: 'true'
+          baseline-workflow: performance.yml
+      - name: Save candidate evidence
+        if: always() && steps.candidate.outputs.evidence != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: loadtrace-pr-evidence
+          path: ${{ steps.candidate.outputs.evidence }}
+          if-no-files-found: warn
+      - name: Remove disposable services
+        if: always()
+        run: |
+          docker rm --force "loadtrace-$GITHUB_RUN_ID" >/dev/null 2>&1 || true
+          docker compose -f candidate/examples/petclinic/compose.yaml --profile pilot down --volumes --remove-orphans

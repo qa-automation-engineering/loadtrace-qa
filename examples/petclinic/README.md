@@ -1,6 +1,6 @@
 # PetClinic API acceptance with PostgreSQL
 
-This fixture uses [Spring PetClinic REST v4.0.2](https://github.com/spring-petclinic/spring-petclinic-rest/tree/d8026bb5bcc58145b95a66a7f8e7694f0fae142f), licensed Apache-2.0, and PostgreSQL 16.8. The API data is upstream demo data. The fixture table is deterministic synthetic data. Healthy and regressed containers run the same application and return the same owner record. The regressed profile performs 20 extra SQL scans per selected request. That controlled change exercises the failure path, and PostgreSQL counters verify the extra database work.
+This fixture uses [Spring PetClinic REST v4.0.2](https://github.com/spring-petclinic/spring-petclinic-rest/tree/d8026bb5bcc58145b95a66a7f8e7694f0fae142f), licensed Apache-2.0, and PostgreSQL 16.8. The API data is upstream demo data. The fixture table is deterministic synthetic data. Healthy and regressed containers run the same application and return the same owner record. The regressed profile performs 32 extra SQL scans per selected request. That controlled change exercises the failure path, and PostgreSQL counters verify the extra database work.
 
 ## Start the pilot locally
 
@@ -25,4 +25,4 @@ Open `test-output/petclinic/regressed/report.html` and inspect `pilot-results.js
 3. Open an ordinary PR. Read the check summary and open `report.html` from the evidence zip. Keep the configured paths and project policy under review ownership.
 4. Switch `LOADTRACE_GATE_MODE` to `block` after verifying stable results on your own workload. Set `LOADTRACE_FAIL_INSUFFICIENT` to `true` if missing coverage must hold the PR. Configure the repository's required-workflow or branch protection rules.
 
-To demonstrate a blocking PR, add `LOADTRACE_EXTRA_QUERIES: "20"` to the healthy service environment on a test branch, leaving the reviewed policy unchanged. Remove the added entry for the corrective PR.
+To demonstrate a blocking PR, add `LOADTRACE_EXTRA_QUERIES: "32"` to the healthy service environment on a test branch, leaving the reviewed policy unchanged. Remove the added entry for the corrective PR.
