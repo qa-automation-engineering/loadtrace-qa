@@ -1,0 +1,20 @@
+{
+  "name": "loadtrace-qa",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "esbuild web/src/main.tsx --bundle --minify --outfile=web/dist/app.js",
+    "typecheck": "tsc --noEmit --strict --skipLibCheck --jsx react-jsx --moduleResolution bundler --module esnext --target es2022 web/src/main.tsx"
+  },
+  "dependencies": {
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "esbuild": "0.27.2",
+    "playwright-core": "1.57.0",
+    "typescript": "5.9.3"
+  }
+}

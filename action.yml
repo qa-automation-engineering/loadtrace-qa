@@ -1,0 +1,68 @@
+name: LoadTrace QA threshold
+description: Run the embedded LoadTrace workload against an already-running instance.
+inputs:
+  url:
+    description: LoadTrace QA instance URL reachable from the runner
+    required: true
+    default: http://127.0.0.1:8080
+  max-p99-ms:
+    description: Maximum allowed p99 in milliseconds
+    required: true
+  max-error-percent:
+    description: Maximum allowed error percentage
+    default: "100"
+  target:
+    description: Operator-configured target name
+    default: demo
+  demo:
+    description: Demo case used when scenario is empty
+    default: pool-fixed
+  scenario:
+    description: Saved imported scenario ID
+    default: ""
+  rate:
+    description: Peak iterations per second
+    default: "35"
+  seconds:
+    description: Scheduled duration in seconds
+    default: "9"
+outputs:
+  run-id:
+    description: LoadTrace run identifier
+    value: ${{ steps.run.outputs.id }}
+  report:
+    description: Local Markdown report file
+    value: ${{ steps.run.outputs.report }}
+runs:
+  using: composite
+  steps:
+    - name: Run and save report
+      id: run
+      shell: bash
+      env:
+        LOADTRACE_URL: ${{ inputs.url }}
+        P99: ${{ inputs.max-p99-ms }}
+        ERRORS: ${{ inputs.max-error-percent }}
+        CASE: ${{ inputs.demo }}
+        SCENARIO: ${{ inputs.scenario }}
+        TARGET: ${{ inputs.target }}
+        RATE: ${{ inputs.rate }}
+        SECONDS_INPUT: ${{ inputs.seconds }}
+      run: |
+        set -euo pipefail
+        bin_path="$RUNNER_TEMP/loadtrace-threshold"
+        (cd "$GITHUB_ACTION_PATH" && go build -o "$bin_path" ./cmd/loadtrace)
+        if [[ -n "$SCENARIO" ]]; then
+          workload=(--scenario "$SCENARIO")
+        else
+          workload=(--demo "$CASE")
+        fi
+        outcome=0
+        result=$("$bin_path" run --target "$TARGET" --rate "$RATE" --seconds "$SECONDS_INPUT" --revision "$GITHUB_SHA" --json --max-p99 "$P99" --max-errors "$ERRORS" "${workload[@]}") || outcome=$?
+        if [[ -n "$result" ]]; then
+          id=$(jq -er '.id' <<<"$result")
+          report="$RUNNER_TEMP/loadtrace-$id.md"
+          "$bin_path" export "$id" md > "$report"
+          printf 'id=%s\nreport=%s\n' "$id" "$report" >> "$GITHUB_OUTPUT"
+        fi
+        exit "$outcome"

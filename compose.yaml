@@ -1,0 +1,37 @@
+services:
+  app:
+    image: ${LOADTRACE_IMAGE:-loadtrace-qa:local}
+    build: .
+    init: true
+    environment:
+      LOADTRACE_DEMO: http://demo:8081
+      LOADTRACE_URL: http://127.0.0.1:8080
+    ports:
+      - "127.0.0.1:${LOADTRACE_PORT:-8080}:8080"
+    volumes:
+      - history:/data
+    depends_on:
+      demo:
+        condition: service_healthy
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  demo:
+    image: ${LOADTRACE_IMAGE:-loadtrace-qa:local}
+    build: .
+    init: true
+    entrypoint: ["node", "/app/demo.mjs"]
+    command: []
+    expose: ["8081"]
+    environment:
+      DEMO_BIND: 0.0.0.0
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8081/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 2s
+      timeout: 1s
+      retries: 20
+    mem_limit: 192m
+    pids_limit: 48
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  history:

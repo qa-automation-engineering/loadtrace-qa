@@ -1,0 +1,6 @@
+.git
+node_modules
+test-output
+bin
+*.sqlite*
+web/dist/app.js

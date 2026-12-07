@@ -1,0 +1,50 @@
+name: Verify LoadTrace QA
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.13.0"
+          cache: npm
+      - run: test -z "$(gofmt -l cmd internal)"
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: |
+          mkdir -p bin
+          go build -o bin/loadtrace ./cmd/loadtrace
+          GOBIN="$PWD/bin" go install go.k6.io/k6/v2@v2.4.0
+          LOADTRACE_K6="$PWD/bin/k6" node scripts/linked.mjs
+      - run: npm ci
+      - run: npm run typecheck && npm run build
+      - run: npm audit --omit=dev --audit-level=high
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+      - run: docker compose up -d --build --wait
+      - run: ACCEPTANCE_ROUNDS=1 node scripts/acceptance.mjs
+      - run: npx playwright-core install --with-deps chromium && node scripts/browser.mjs
+      - name: Gate a healthy run
+        uses: ./
+        with:
+          max-p99-ms: 800
+          max-error-percent: 0
+      - name: Gather run evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: loadtrace-verification
+          path: |
+            test-output/
+            ${{ runner.temp }}/loadtrace-*.md
+      - if: always()
+        run: docker compose down

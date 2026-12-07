@@ -1,0 +1,273 @@
+openapi: 3.1.0
+info:
+  title: LoadTrace QA API
+  version: 1.0.0
+servers:
+  - url: /api/v1
+paths:
+  /targets:
+    get:
+      operationId: targets
+      responses:
+        "200":
+          description: Operator-approved target names
+          content:
+            application/json:
+              schema: {type: array, items: {type: string}}
+  /import:
+    post:
+      operationId: importScenario
+      requestBody:
+        required: true
+        content:
+          application/yaml:
+            schema: {type: string}
+          application/json:
+            schema: {type: object}
+      responses:
+        "201":
+          $ref: "#/components/responses/Scenario"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "413":
+          $ref: "#/components/responses/Problem"
+  /scenarios:
+    post:
+      operationId: saveScenario
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Scenario"}
+      responses:
+        "201":
+          $ref: "#/components/responses/Scenario"
+        "400":
+          $ref: "#/components/responses/Problem"
+  /scenarios/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      operationId: scenarioByID
+      responses:
+        "200":
+          $ref: "#/components/responses/Scenario"
+        "404":
+          $ref: "#/components/responses/Problem"
+  /runs:
+    get:
+      operationId: recentRuns
+      responses:
+        "200":
+          description: Most recent run summaries, newest first
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: "#/components/schemas/Run"}}
+    post:
+      operationId: queueRun
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          schema: {type: string, maxLength: 128}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RunConfig"}
+      responses:
+        "202":
+          $ref: "#/components/responses/Run"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /runs/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      operationId: runByID
+      responses:
+        "200":
+          $ref: "#/components/responses/Run"
+        "404":
+          $ref: "#/components/responses/Problem"
+  /runs/{id}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      operationId: cancelRun
+      responses:
+        "202":
+          $ref: "#/components/responses/Run"
+        "404":
+          $ref: "#/components/responses/Problem"
+  /runs/{id}/compare:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+      - {in: query, name: baseline, required: true, schema: {type: string}}
+    get:
+      operationId: compareRun
+      responses:
+        "200":
+          description: Baseline comparison
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [baseline, candidate, comparable, p99_delta_ms, p99_delta_percent]
+                properties:
+                  baseline: {type: string}
+                  candidate: {type: string}
+                  baseline_revision: {type: string}
+                  candidate_revision: {type: string}
+                  comparable: {type: boolean}
+                  reason: {type: string}
+                  p99_delta_ms: {type: number}
+                  p99_delta_percent: {type: [number, "null"]}
+        "404":
+          $ref: "#/components/responses/Problem"
+  /runs/{id}/report/{format}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+      - {in: path, name: format, required: true, schema: {enum: [html, md, pdf]}}
+      - {in: query, name: baseline, schema: {type: string}}
+    get:
+      operationId: exportRun
+      responses:
+        "200":
+          description: Downloadable run report
+          content:
+            text/html: {schema: {type: string}}
+            text/markdown: {schema: {type: string}}
+            application/pdf: {schema: {type: string, format: binary}}
+        "409":
+          $ref: "#/components/responses/Problem"
+  /runs/{id}/events:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      operationId: subscribeRun
+      description: Upgrade to WebSocket. Each JSON snapshot has run_id, sequence, at, type and run. Reconnect for the current snapshot.
+      responses:
+        "101": {description: WebSocket upgrade accepted}
+        "404":
+          $ref: "#/components/responses/Problem"
+  /runs/{id}/review:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      operationId: reviewPreview
+      responses:
+        "200":
+          description: Numerical evidence preview
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  summary: {$ref: "#/components/schemas/Summary"}
+                  windows: {type: [array, "null"], items: {type: object}}
+                  observations: {type: [array, "null"], items: {type: object}}
+    post:
+      operationId: submitReview
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider, confirm]
+              properties:
+                provider: {enum: [ollama, openai, claude]}
+                confirm: {const: true}
+      responses:
+        "200":
+          $ref: "#/components/responses/Run"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "502":
+          $ref: "#/components/responses/Problem"
+components:
+  parameters:
+    ID:
+      name: id
+      in: path
+      required: true
+      schema: {type: string}
+  responses:
+    Problem:
+      description: Request or operation failed
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, field, message]
+            additionalProperties: {type: string}
+    Scenario:
+      description: Content-addressed scenario
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Scenario"}
+    Run:
+      description: Current run snapshot
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Run"}
+  schemas:
+    Scenario:
+      type: object
+      required: [steps]
+      properties:
+        id: {type: string}
+        steps:
+          type: array
+          minItems: 1
+          maxItems: 24
+          items:
+            type: object
+            required: [method, path]
+            properties:
+              method: {enum: [GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS]}
+              path: {type: string, maxLength: 512}
+              query: {type: object, additionalProperties: {type: string}}
+              headers: {type: object, additionalProperties: {type: string}}
+              body: {type: string, maxLength: 32768}
+              capture: {type: object, additionalProperties: {type: string}}
+    RunConfig:
+      type: object
+      required: [target, profile, seconds, rate]
+      properties:
+        target: {type: string}
+        scenario: {type: string}
+        profile: {enum: [ramp, spike, stress]}
+        demo: {enum: [pool, pool-fixed, memory, memory-fixed, nplus, nplus-fixed, loop, loop-fixed]}
+        revision: {type: string, maxLength: 120}
+        seed: {type: integer}
+        seconds: {type: integer, minimum: 6, maximum: 120}
+        rate: {type: integer, minimum: 1, maximum: 100}
+        max_p99_ms: {type: number, minimum: 0}
+        max_error_percent: {type: number, minimum: 0, maximum: 100}
+    Summary:
+      type: object
+      required: [count, http_4xx, http_5xx, network, dropped, p50, p90, p95, p99, rps, error_percent]
+      additionalProperties: {type: number}
+    Run:
+      type: object
+      required: [id, state, sequence, config, created, sla, overall]
+      properties:
+        id: {type: string}
+        state: {enum: [queued, running, completed, failed, cancelled, interrupted]}
+        sequence: {type: integer}
+        config: {$ref: "#/components/schemas/RunConfig"}
+        created: {type: string, format: date-time}
+        started: {type: string, format: date-time}
+        ended: {type: string, format: date-time}
+        engine: {type: string}
+        error: {type: string}
+        sla: {enum: [not_evaluated, pass, fail]}
+        overall: {$ref: "#/components/schemas/Summary"}
+        operations: {type: object, additionalProperties: {$ref: "#/components/schemas/Summary"}}
+        windows: {type: [array, "null"], items: {type: object}}
+        observations: {type: [array, "null"], items: {type: object}}
+        findings: {type: [array, "null"], items: {type: object}}
+        ai_review: {type: string}

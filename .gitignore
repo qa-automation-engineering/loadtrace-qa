@@ -1,0 +1,6 @@
+/node_modules/
+/web/dist/app.js
+/web/dist/app.js.map
+/*.sqlite*
+/test-output/
+/bin/
