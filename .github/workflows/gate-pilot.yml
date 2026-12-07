@@ -1,0 +1,46 @@
+name: Regression gate pilot
+on:
+  pull_request:
+    paths: ['cmd/loadtrace/**','internal/lab/**','scripts/gate-*','action.yml','.github/workflows/gate-pilot.yml','docs/performance-gate.md','examples/performance-gate/**']
+  push:
+    branches: [main]
+    paths: ['cmd/loadtrace/**','internal/lab/**','scripts/gate-*','action.yml','.github/workflows/gate-pilot.yml','docs/performance-gate.md','examples/performance-gate/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wiremock:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.13.0'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build and verify
+        run: |
+          go test -race ./...
+          go vet ./...
+          bash -n scripts/gate-action.sh
+          mkdir -p bin
+          go build -o bin/loadtrace ./cmd/loadtrace
+          GOBIN="$PWD/bin" go install go.k6.io/k6/v2@v2.4.0
+      - name: Exercise unchanged, delayed, fixed and local replay
+        run: |
+          curl --fail --show-error --silent --retry 2 --max-time 60 \
+            https://repo.maven.apache.org/maven2/org/wiremock/wiremock-standalone/3.13.1/wiremock-standalone-3.13.1.jar \
+            --output "$RUNNER_TEMP/wiremock.jar"
+          LOADTRACE_K6="$PWD/bin/k6" WIREMOCK_JAR="$RUNNER_TEMP/wiremock.jar" node scripts/gate-pilot.mjs
+      - name: Retain evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-pilot-evidence
+          path: test-output/gate-pilot/

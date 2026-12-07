@@ -7,7 +7,7 @@ inputs:
     default: http://127.0.0.1:8080
   max-p99-ms:
     description: Maximum allowed p99 in milliseconds
-    required: true
+    required: false
   max-error-percent:
     description: Maximum allowed error percentage
     default: "100"
@@ -26,18 +26,49 @@ inputs:
   seconds:
     description: Scheduled duration in seconds
     default: "9"
+  gate-config:
+    description: Trusted historical gate configuration path. Empty selects legacy thresholds.
+    default: ""
+  workload:
+    description: OpenAPI, HAR or Postman file for the historical gate.
+    default: ""
+  gate-mode:
+    description: baseline, observe, or block
+    default: observe
+  baseline-workflow:
+    description: Trusted producer workflow filename, such as performance.yml
+    default: ""
+  baseline-branch:
+    description: Trusted producer branch
+    default: main
+  baseline-samples:
+    description: Independent samples to collect in baseline mode
+    default: "1"
+  fail-insufficient:
+    description: Make inconclusive historical gate checks fail
+    default: "false"
+  fail-execution:
+    description: Make historical gate execution errors fail
+    default: "true"
 outputs:
   run-id:
     description: LoadTrace run identifier
     value: ${{ steps.run.outputs.id }}
   report:
     description: Local Markdown report file
-    value: ${{ steps.run.outputs.report }}
+    value: ${{ steps.run.outputs.report || steps.gate.outputs.report }}
+  evidence:
+    description: Output directory for the historical gate evidence or baseline snapshot
+    value: ${{ steps.gate.outputs.evidence }}
+  verdict:
+    description: Historical gate verdict
+    value: ${{ steps.gate.outputs.verdict }}
 runs:
   using: composite
   steps:
     - name: Run and save report
       id: run
+      if: inputs.gate-config == ''
       shell: bash
       env:
         LOADTRACE_URL: ${{ inputs.url }}
@@ -50,6 +81,7 @@ runs:
         SECONDS_INPUT: ${{ inputs.seconds }}
       run: |
         set -euo pipefail
+        if [[ -z "$P99" ]]; then echo "max-p99-ms is required in threshold mode" >&2; exit 1; fi
         bin_path="$RUNNER_TEMP/loadtrace-threshold"
         (cd "$GITHUB_ACTION_PATH" && go build -o "$bin_path" ./cmd/loadtrace)
         if [[ -n "$SCENARIO" ]]; then
@@ -66,3 +98,18 @@ runs:
           printf 'id=%s\nreport=%s\n' "$id" "$report" >> "$GITHUB_OUTPUT"
         fi
         exit "$outcome"
+    - name: Historical regression gate
+      id: gate
+      if: inputs.gate-config != ''
+      shell: bash
+      env:
+        LOADTRACE_URL: ${{ inputs.url }}
+        GATE_CONFIG: ${{ inputs.gate-config }}
+        GATE_WORKLOAD: ${{ inputs.workload }}
+        GATE_MODE: ${{ inputs.gate-mode }}
+        GATE_BASELINE_WORKFLOW: ${{ inputs.baseline-workflow }}
+        GATE_BASELINE_BRANCH: ${{ inputs.baseline-branch }}
+        GATE_BASELINE_SAMPLES: ${{ inputs.baseline-samples }}
+        GATE_FAIL_INSUFFICIENT: ${{ inputs.fail-insufficient }}
+        GATE_FAIL_EXECUTION: ${{ inputs.fail-execution }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/gate-action.sh"

@@ -1,0 +1,58 @@
+name: API performance
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.11'
+      - name: Start disposable test services
+        run: bash ./ci/start-performance-stack.sh
+      - name: Record trusted baseline
+        id: baseline
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: qa-automation-engineering/loadtrace-qa@v0.2.0
+        with:
+          gate-config: .loadtrace/gate.json
+          workload: .loadtrace/orders.openapi.json
+          gate-mode: baseline
+          baseline-samples: ${{ github.event_name == 'workflow_dispatch' && '5' || '1' }}
+      - name: Publish baseline record
+        if: steps.baseline.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: loadtrace-baseline
+          path: ${{ steps.baseline.outputs.evidence }}/baseline-*.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Check pull request
+        id: gate
+        if: github.event_name == 'pull_request'
+        uses: qa-automation-engineering/loadtrace-qa@v0.2.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          gate-config: .loadtrace/gate.json
+          workload: .loadtrace/orders.openapi.json
+          gate-mode: observe
+          baseline-workflow: performance.yml
+      - name: Attach candidate evidence
+        if: always() && steps.gate.outputs.evidence != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: loadtrace-pr-evidence
+          path: ${{ steps.gate.outputs.evidence }}
+          retention-days: 14
+          if-no-files-found: warn
