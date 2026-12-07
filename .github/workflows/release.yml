@@ -10,6 +10,7 @@ on:
         default: v0.1.0
 permissions:
   contents: write
+  actions: read
   packages: write
   attestations: write
   id-token: write
@@ -68,6 +69,30 @@ jobs:
           cp compose.yaml release/compose.yaml
           printf '%s\n' "$LOADTRACE_IMAGE" > release/image.txt
           (cd release && sha256sum ./* > SHA256SUMS)
+      - name: Attach PostgreSQL pilot evidence for the released commit
+        if: env.RELEASE_TAG == 'v0.3.0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          run_id=""
+          for attempt in {1..15}; do
+            run_id=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/petclinic.yml/runs" \
+              -f head_sha="$GITHUB_SHA" -f event=push -f branch=main \
+              --jq '.workflow_runs | map(select(.conclusion == "success")) | first | .id // empty')
+            if [[ "$run_id" =~ ^[0-9]+$ ]]; then break; fi
+            sleep 15
+          done
+          [[ "$run_id" =~ ^[0-9]+$ ]]
+          evidence="$RUNNER_TEMP/petclinic-release"
+          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name petclinic-performance-evidence --dir "$evidence"
+          test -s "$evidence/pilot-results.json"
+          test -s "$evidence/regressed/report.html"
+          printf '%s/actions/runs/%s\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$run_id" > "$evidence/workflow.txt"
+          mkdir "$evidence/fixture"
+          cp -a examples/petclinic/. "$evidence/fixture/"
+          tar -czf release/petclinic-evidence.tar.gz -C "$evidence" .
+          (cd release && rm SHA256SUMS && sha256sum ./* > SHA256SUMS)
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
