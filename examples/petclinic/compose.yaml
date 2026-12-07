@@ -40,5 +40,5 @@ services:
     environment:
       <<: *config
       SPRING_SQL_INIT_MODE: never
-      LOADTRACE_EXTRA_QUERIES: "20"
+      LOADTRACE_EXTRA_QUERIES: "32"
     profiles: [pilot]
