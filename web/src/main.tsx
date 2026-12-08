@@ -3,9 +3,10 @@ import { createRoot } from 'react-dom/client';
 
 type Summary = { count:number; p50:number; p90:number; p95:number; p99:number; rps:number; error_percent:number; dropped:number; http_4xx:number; http_5xx:number; network:number };
 type Config = { target:string; demo?:string; scenario?:string; profile:string; rate:number; seconds:number; revision?:string; max_p99_ms?:number };
+type Window = Summary & { at:string; slowest?: { operation:string; status:number; duration_ms:number }[] };
 type Run = {
   id:string; sequence:number; state:string; sla:string; config:Config; error?:string; overall:Summary;
-  windows?: (Summary & {at:string})[];
+  windows?: Window[];
   findings?: {title:string; explanation:string; evidence:string[] | null; alternative:string; check:string}[];
   observations?: {id:string; at:string; pool_in_use:number; pool_limit:number; peak_queue:number; max_wait_ms:number; sql_per_request:number; retained_bytes:number; lag_ms:number}[];
   operations?: Record<string, Summary>; ai_review?:string;
@@ -36,27 +37,73 @@ const series = {
   p50:{label:'p50',unit:'ms'}, rps:{label:'Throughput',unit:'req/s'}, error_percent:{label:'Error share',unit:'%'},
 };
 
-function Chart({ windows, metric }: { windows:NonNullable<Run['windows']>; metric:keyof typeof series }) {
+function Chart({ windows, metric, selected, onSelect }: {
+  windows: Window[]; metric: keyof typeof series; selected: string;
+  onSelect: (at:string)=>void;
+}) {
   const {label,unit}=series[metric];
   const max = Math.max(1, ...windows.map(point => point[metric]));
-  const start = Date.parse(windows[0]?.at ?? '');
-  const duration = Math.max(1000, Date.parse(windows.at(-1)?.at ?? '') - start);
-  const points = windows.map(point => [50 + 580 * (Date.parse(point.at) - start) / duration, 150 - 126 * point[metric] / max]);
-  // Only connect adjacent sampled windows. Missing intervals remain visible as gaps.
+  const start = Date.parse(windows[0].at);
+  const duration = Math.max(1000, Date.parse(windows.at(-1)!.at) - start);
+  const points = windows.map(point => [50 + 580 * (Date.parse(point.at) - start) / duration, 84 - 64 * point[metric] / max]);
   const path = points.map(([x,y], i) => {
     const gap = i === 0 || Date.parse(windows[i].at) - Date.parse(windows[i-1].at) > 1000;
     return `${gap?'M':'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
   }).join(' ');
-  if (!windows.length) return <p className="hint">Waiting for the first measured interval.</p>;
-  return <div className="chart">
-    <svg viewBox="0 0 650 174" role="img" aria-label={label+' by one-second completion window'}>
-      {[0,1,2,3].map(i => <g key={i}><line className="gridline" x1="50" x2="630" y1={150-i*42} y2={150-i*42}/><text x="0" y={154-i*42}>{ms(i*max/3)}</text></g>)}
-      <text x="0" y="12">{unit}</text>
+  return <section className="chart" aria-label={label + ' by second'}>
+    <h3>{label} <small>{unit}</small></h3>
+    <svg viewBox="0 0 650 104" role="group" aria-label={label+' by one-second completion window'}>
+      {[0,1,2].map(i => <g key={i}><line className="gridline" x1="50" x2="630" y1={84-i*32} y2={84-i*32}/><text x="0" y={88-i*32}>{ms(i*max/2)}</text></g>)}
       <path d={path} className="plot"/>
-      {points.map(([x,y],i) => <circle key={i} cx={x} cy={y} r={3} fill="#7150ab"><title>{windows[i].at} · {label} {ms(windows[i][metric])} {unit} · {windows[i].count} requests</title></circle>)}
-      <text x="50" y="169">0s</text><text x="605" y="169">{duration / 1000}s</text>
+      {points.map(([x,y],i) => {
+        const point=windows[i], active=point.at===selected;
+        return <g key={point.at} role="button" className="chart-point" tabIndex={active?0:-1}
+          aria-label={`${label} ${ms(point[metric])} ${unit}, ${point.count} requests, ${point.at}`} aria-pressed={active}
+          onClick={()=>onSelect(point.at)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();onSelect(point.at);}}}>
+          {active && <line className="chart-crosshair" x1={x} x2={x} y1="17" y2="84"/>}
+          <circle cx={x} cy={y} r={8} fill="transparent"/>
+          <circle cx={x} cy={y} r={active?5:3} fill="#7150ab"/>
+        </g>;
+      })}
+      <text x="50" y="101">0s</text><text x="605" y="101">{duration / 1000}s</text>
     </svg>
-  </div>;
+  </section>;
+}
+
+function RunTimeline({run}: {run:Run}) {
+  const [picked,setPicked]=useState('');
+  const [metric,setMetric]=useState<'p99'|'p95'|'p90'|'p50'>('p99');
+  const windows=run.windows??[];
+  if (!windows.length) return <p className="hint">Waiting for the first measured second.</p>;
+  const selected=windows.find(point=>point.at===picked)??windows.reduce((peak, point)=>point[metric]>peak[metric]?point:peak);
+  const time=Date.parse(selected.at);
+  const observed=run.observations?.filter(point=>Date.parse(point.at)>=time && Date.parse(point.at)<time+1000);
+  return <>
+    <div className="meta"><h2>{series[metric].label} by completion window</h2>
+      <label>Latency <select aria-label="Chart metric" value={metric} onChange={event=>setMetric(event.target.value as typeof metric)}>
+        {(['p99','p95','p90','p50'] as const).map(key=><option key={key} value={key}>{series[key].label}</option>)}
+      </select></label>
+    </div>
+    <p className="hint">Select a point or a second to inspect the requests behind all three charts.</p>
+    <div className="timeline-inspector"><div className="timeline">
+      {([metric,'rps','error_percent'] as const).map(key=><Chart key={key} windows={windows} metric={key} selected={selected.at} onSelect={setPicked}/>)}
+    </div>
+    <div className="window-evidence">
+      <label className="field">Measured second<select value={selected.at} onChange={event=>setPicked(event.target.value)}>
+        {windows.map(point=><option key={point.at} value={point.at}>{new Date(point.at).toISOString().slice(11,19)} UTC · {point.count} {point.count===1?'request':'requests'}</option>)}
+      </select></label>
+      <h3>Requests behind this second</h3>
+      <p>{selected.count} measured {selected.count===1?'request':'requests'} · {series[metric].label} {ms(selected[metric])} ms · {ms(selected.error_percent)}% request errors</p>
+      <p className="hint">{series[metric].label} is measurement {Math.ceil(Number(metric.slice(1))*selected.count/100)} of {selected.count} when sorted fastest to slowest.</p>
+      {selected.slowest?.length ? <div className="scroll"><table>
+        <caption>Slowest measured requests · {selected.slowest.length} of {selected.count}</caption>
+        <thead><tr><th>Operation</th><th>Result</th><th>Duration</th></tr></thead>
+        <tbody>{selected.slowest.map((request,index)=><tr key={index}><td>{request.operation}</td>
+          <td>{request.status ? `HTTP ${request.status}` : 'Network error'}</td><td>{ms(request.duration_ms)} ms</td></tr>)}</tbody>
+      </table></div> : <p className="hint">Individual measurements are available for newly recorded runs.</p>}
+      {!!observed?.length && <p>Target observations this second: peak queue {Math.max(...observed.map(point=>point.peak_queue))} · max wait {ms(Math.max(...observed.map(point=>point.max_wait_ms)))} ms</p>}
+    </div></div>
+  </>;
 }
 
 const demos = {
@@ -87,7 +134,6 @@ function App() {
   const [comparison,setComparison] = useState<Comparison>();
   const [preview,setPreview] = useState<ReviewPreview>();
   const [provider,setProvider] = useState('ollama');
-  const [metric,setMetric] = useState<keyof typeof series>('p99');
   const refresh = () => request<Run[]>('/runs').then(setRuns).catch(error => setMessage(errorText(error)));
   useEffect(() => {
     void refresh();
@@ -212,12 +258,7 @@ function App() {
               <div className="metrics">
                 {([['p50',run.overall.p50,'ms'],['p90',run.overall.p90,'ms'],['p95',run.overall.p95,'ms'],['p99',run.overall.p99,'ms'],['Throughput',run.overall.rps,'req/s'],['Errors',run.overall.error_percent,'%'],['Completed',run.overall.count,''],['Dropped iterations',run.overall.dropped,'']] as const).map(([label,value,unit])=><div key={label} className="metric"><span>{label}</span><strong>{run.overall.count || label==='Dropped iterations' ? ms(value)+' '+unit : '—'}</strong></div>)}
               </div>
-              <div className="meta"><h2>{series[metric].label} by completion window</h2>
-                <select aria-label="Chart metric" value={metric} onChange={event=>setMetric(event.target.value as keyof typeof series)}>
-                  {Object.entries(series).map(([key,value])=><option key={key} value={key}>{value.label}</option>)}
-                </select>
-              </div>
-              <Chart windows={run.windows ?? []} metric={metric}/>
+              <RunTimeline key={run.id} run={run}/>
               <div className="row">
                 {terminal(run.state) ? ['html','pdf','md'].map(format=><a key={format} className="button" href={api+'/runs/'+run.id+'/report/'+format+(baseline?'?baseline='+baseline:'')}>{format.toUpperCase()} report</a>) :
                   <button disabled={busy} onClick={()=>void act(async()=>{await post('/runs/'+run.id+'/cancel',{});})}>Cancel</button>}

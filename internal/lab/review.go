@@ -18,6 +18,13 @@ type reviewInput struct {
 	Observations []Observation `json:"observations"`
 }
 
+func reviewEvidence(run Run) reviewInput {
+	for i := range run.Windows {
+		run.Windows[i].Slowest = nil
+	}
+	return reviewInput{run.Overall, run.Windows, run.Observations}
+}
+
 func reviewPreview(store *Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		run, err := store.Run(r.PathValue("id"))
@@ -25,7 +32,7 @@ func reviewPreview(store *Store) http.HandlerFunc {
 			failed(w, err)
 			return
 		}
-		output(w, 200, reviewInput{run.Overall, run.Windows, run.Observations})
+		output(w, 200, reviewEvidence(run))
 	}
 }
 
@@ -47,7 +54,7 @@ func reviewSubmit(store *Store) http.HandlerFunc {
 			problem(w, 409, "review_precondition", "confirm", "A completed run, target evidence and explicit approval are required.")
 			return
 		}
-		review, err := requestReview(r, req.Provider, reviewInput{run.Overall, run.Windows, run.Observations})
+		review, err := requestReview(r, req.Provider, reviewEvidence(run))
 		if err != nil {
 			problem(w, 502, "review_unavailable", "provider", err.Error())
 			return

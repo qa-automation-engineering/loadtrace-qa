@@ -1,6 +1,6 @@
 {
   "name": "loadtrace-qa",
-  "version": "0.1.0",
+  "version": "1.0.1",
   "private": true,
   "scripts": {
     "build": "esbuild web/src/main.tsx --bundle --minify --outfile=web/dist/app.js",

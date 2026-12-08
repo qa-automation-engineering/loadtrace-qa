@@ -2,6 +2,7 @@ package lab
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -17,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -253,9 +255,30 @@ type point struct {
 	}
 }
 
+type measuredWindow struct {
+	samples
+	slowest []RequestSample
+}
+
+func (w *measuredWindow) record(ms float64, status, name string) {
+	const retained = 10
+	if len(w.slowest) == retained && ms <= w.slowest[retained-1].Duration {
+		return
+	}
+	code, _ := strconv.Atoi(status)
+	if code < 100 || code > 599 {
+		code = 0
+	}
+	w.slowest = append(w.slowest, RequestSample{Operation: name, Status: code, Duration: ms})
+	slices.SortStableFunc(w.slowest, func(left, right RequestSample) int { return cmp.Compare(right.Duration, left.Duration) })
+	if len(w.slowest) > retained {
+		w.slowest = w.slowest[:retained]
+	}
+}
+
 type accumulator struct {
 	all             samples
-	windows         map[time.Time]*samples
+	windows         map[time.Time]*measuredWindow
 	operations      map[string]*samples
 	captureFailures int
 }
@@ -269,7 +292,7 @@ func (a *accumulator) ingest(p point) {
 		at := p.Data.Time.UTC().Truncate(time.Second)
 		window := a.windows[at]
 		if window == nil {
-			window = &samples{}
+			window = &measuredWindow{}
 			a.windows[at] = window
 		}
 		name := p.Data.Tags["name"]
@@ -278,9 +301,10 @@ func (a *accumulator) ingest(p point) {
 			operation = &samples{}
 			a.operations[name] = operation
 		}
-		for _, s := range []*samples{&a.all, window, operation} {
+		for _, s := range []*samples{&a.all, &window.samples, operation} {
 			s.add(p.Data.Value, p.Data.Tags["status"])
 		}
+		window.record(p.Data.Value, p.Data.Tags["status"], name)
 	case "dropped_iterations":
 		a.all.Dropped += int(p.Data.Value)
 	case "loadtrace_capture_failures":
@@ -292,7 +316,7 @@ func (a *accumulator) snapshot(run *Run, elapsed float64) {
 	run.Overall = a.all.summary(elapsed)
 	run.Windows = make([]Window, 0, len(a.windows))
 	for at, window := range a.windows {
-		run.Windows = append(run.Windows, Window{At: at, Summary: window.summary(1)})
+		run.Windows = append(run.Windows, Window{At: at, Summary: window.summary(1), Slowest: slices.Clone(window.slowest)})
 	}
 	slices.SortFunc(run.Windows, func(x, y Window) int { return x.At.Compare(y.At) })
 	run.Operations = map[string]Summary{}
@@ -353,7 +377,7 @@ func (e *Engine) execute(ctx context.Context, run *Run) error {
 	finished := make(chan error, 1)
 	go func() { finished <- cmd.Wait() }()
 	reader := bufio.NewReader(f)
-	a := accumulator{windows: map[time.Time]*samples{}, operations: map[string]*samples{}}
+	a := accumulator{windows: map[time.Time]*measuredWindow{}, operations: map[string]*samples{}}
 	start := time.Now()
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()

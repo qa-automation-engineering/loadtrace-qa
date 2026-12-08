@@ -12,7 +12,9 @@ Run API load tests and check LLM responses for correctness, latency, and token u
 
 **API demo.** With the same workload, fixing connection-pool contention reduced p99 from **3,001 ms to 122 ms** on the built-in SQLite demo. [Recorded report](docs/evidence/browser-report.html) · [CI run](https://github.com/qa-automation-engineering/loadtrace-qa/actions/runs/47861408963).
 
-![Actual API load test from run to connection-pool diagnosis](docs/evidence/pool-demo.gif)
+![Completed run with linked latency, throughput and error charts and the slowest requests in the selected second](https://github.com/qa-automation-engineering/loadtrace-qa/releases/latest/download/dashboard.png)
+
+Select a point on any chart to highlight that second across all three charts and inspect up to ten slowest measured requests. [Recorded run from 1.0](docs/evidence/pool-demo.gif).
 
 **LLM demo.** The application returns HTTP 200 and keeps its overall score at 96/120, yet changes an invoice currency from RUB to USD. LoadTrace identifies the failed rule and confirms it in a second run. Try the loopback example without an API key. [Walkthrough](docs/llm-evaluation.md) · [Local model pilot](docs/llm-pilot.md).
 
