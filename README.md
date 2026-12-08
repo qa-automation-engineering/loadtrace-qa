@@ -2,7 +2,7 @@
 
 Run API load tests and check LLM responses for correctness, latency, and token use. Capture the evidence in a report or use it to enforce budgets in GitHub Actions.
 
-[**Download the release**](https://github.com/qa-automation-engineering/loadtrace-qa/releases/latest) · [Run the API demo](#quick-start) · [Run the LLM demo](docs/llm-evaluation.md#try-it-locally) · [See the test results](docs/validation.md)
+[**Open interactive demo**](https://qa-automation-engineering.github.io/loadtrace-qa/) · [**Download the release**](https://github.com/qa-automation-engineering/loadtrace-qa/releases/latest) · [Run the API demo](#quick-start) · [Run the LLM demo](docs/llm-evaluation.md#try-it-locally) · [See the test results](docs/validation.md)
 
 | Use LoadTrace to | What you get |
 | --- | --- |
@@ -17,6 +17,8 @@ Run API load tests and check LLM responses for correctness, latency, and token u
 Select a point on any chart to highlight that second across all three charts and inspect up to ten slowest measured requests. [Recorded run from 1.0](docs/evidence/pool-demo.gif).
 
 **LLM demo.** The application returns HTTP 200 and keeps its overall score at 96/120, yet changes an invoice currency from RUB to USD. LoadTrace identifies the failed rule and confirms it in a second run. Try the loopback example without an API key. [Walkthrough](docs/llm-evaluation.md) · [Local model pilot](docs/llm-pilot.md).
+
+**First visit?** Open the demo to inspect a recorded test immediately. To generate your own measurements, use the local quick start below.
 
 ## Quick start
 
