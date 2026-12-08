@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0
+
+- Provide a single entry point for API load testing, pull-request performance checks, and LLM evaluation.
+- Publish a digest-pinned image with API, PostgreSQL and LLM evidence, release checksums, and a verification guide.
+- Verify API and LLM acceptance scenarios on the image pulled from the registry.
+
 ## 0.4.0
 
 - Add an opt-in LLM evaluation CLI for OpenAI-compatible test endpoints, with deterministic response checks, SSE timing and token usage.
