@@ -12,6 +12,8 @@ LoadTrace QA combines k6 workloads, a local dashboard and evidence-linked report
 
 **Catch API regressions before merge.** A pull request can check per-route latency and error budgets alongside measurements from trusted main runs. LoadTrace repeats a suspected breach and attaches an offline report and replay package. [Try the PostgreSQL-backed PetClinic example](examples/petclinic/README.md) · [Configure the GitHub Actions gate](docs/performance-gate.md).
 
+**Check LLM answers, latency and tokens in the same PR.** LoadTrace evaluates responses against deterministic rules and reports confirmed regressions even when HTTP succeeds. The fixture catches a RUB-to-USD error while aggregate correctness stays at 96/120. [Run the evaluation example](docs/llm-evaluation.md) · [See the CPU-only model pilot](docs/llm-pilot.md).
+
 ## Quick start
 
 Download `compose.yaml` and `image.txt` from the [release assets](https://github.com/qa-automation-engineering/loadtrace-qa/releases/latest) into the same directory. With Docker Compose on Linux or macOS, run:

@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "environment": "local-fixture",
+  "stream": true,
+  "stream_usage": true,
+  "rate": 35,
+  "concurrency": 24,
+  "attempts_per_case": 24,
+  "timeout_ms": 1500,
+  "temperature": 0,
+  "max_tokens": 80,
+  "seed": 42,
+  "history_required": true,
+  "cache_policy": "disabled",
+  "min_coverage_percent": 95,
+  "budgets": {
+    "min_correct_percent": 78,
+    "max_p95_full_ms": 700,
+    "max_p95_ttft_ms": 130,
+    "max_mean_tokens": 40,
+    "max_quality_drop_pp": 3,
+    "max_tokens_increase_percent": 50
+  },
+  "pricing": {
+    "currency": "USD",
+    "version": "illustrative",
+    "input_per_million": 1,
+    "output_per_million": 2
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "environment": "local-cpu-pilot",
+  "stream": true,
+  "stream_usage": true,
+  "rate": 2,
+  "concurrency": 4,
+  "attempts_per_case": 3,
+  "timeout_ms": 15000,
+  "temperature": 0,
+  "max_tokens": 64,
+  "seed": 42,
+  "min_coverage_percent": 85,
+  "cache_policy": "engine-default",
+  "budgets": {"min_correct_percent": 90}
+}
