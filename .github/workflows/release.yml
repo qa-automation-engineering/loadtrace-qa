@@ -93,6 +93,29 @@ jobs:
           cp -a examples/petclinic/. "$evidence/fixture/"
           tar -czf release/petclinic-evidence.tar.gz -C "$evidence" .
           (cd release && rm SHA256SUMS && sha256sum ./* > SHA256SUMS)
+      - name: Verify LLM evaluation from the published image
+        if: env.RELEASE_TAG == 'v0.4.0'
+        env:
+          LOADTRACE_IMAGE: ghcr.io/${{ github.repository }}@${{ steps.publish.outputs.digest }}
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/registry-loadtrace" <<'SCRIPT'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          exec docker run --rm --network host --user "$(id -u):$(id -g)" \
+            --workdir "$GITHUB_WORKSPACE" --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" \
+            --entrypoint loadtrace "$LOADTRACE_IMAGE" "$@"
+          SCRIPT
+          chmod +x "$RUNNER_TEMP/registry-loadtrace"
+          export LOADTRACE_BIN="$RUNNER_TEMP/registry-loadtrace"
+          export LLM_EVIDENCE="$PWD/test-output/llm-registry"
+          node scripts/llm-acceptance.mjs
+          mkdir -p "$LLM_EVIDENCE/reproduction"
+          cp -a examples/llm-eval/. "$LLM_EVIDENCE/reproduction/"
+          cp scripts/llm-acceptance.mjs "$LLM_EVIDENCE/reproduction/"
+          cp docs/llm-evaluation.md "$LLM_EVIDENCE/reproduction/"
+          tar -czf release/llm-evidence.tar.gz -C "$LLM_EVIDENCE" .
+          (cd release && rm SHA256SUMS && sha256sum ./* > SHA256SUMS)
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- Add an opt-in LLM evaluation CLI for OpenAI-compatible test endpoints, with deterministic response checks, SSE timing and token usage.
+- Add trusted baseline checks, per-category quality decisions and a confirming run for suspected regressions.
+- Provide sanitized Markdown, JSON and offline HTML results, a reproducible loopback acceptance suite and a CPU-only model pilot.
+
 ## 0.3.0
 
 - Combine per-operation p95, p99 and error budgets with trusted historical measurements in one pull-request check.

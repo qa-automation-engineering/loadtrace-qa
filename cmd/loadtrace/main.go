@@ -74,7 +74,7 @@ func serve() error {
 
 func command(args []string) (int, error) {
 	if len(args) == 0 || args[0] == "help" {
-		fmt.Println("loadtrace serve | import FILE | run [flags] | gate [flags] | status ID | cancel ID | compare ID BASELINE | export ID FORMAT")
+		fmt.Println("loadtrace serve | import FILE | run [flags] | gate [flags] | llm-eval [flags] | status ID | cancel ID | compare ID BASELINE | export ID FORMAT")
 		return 0, nil
 	}
 	if args[0] == "serve" {
@@ -86,6 +86,9 @@ func command(args []string) (int, error) {
 	}
 	if args[0] == "run" {
 		return runCommand(args[1:])
+	}
+	if args[0] == "llm-eval" {
+		return llmEvalCommand(args[1:])
 	}
 	if args[0] == "gate" {
 		return gateCommand(args[1:])
