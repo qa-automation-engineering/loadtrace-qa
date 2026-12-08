@@ -109,9 +109,16 @@ type Summary struct {
 	ErrorPercent float64 `json:"error_percent"`
 }
 
+type RequestSample struct {
+	Operation string  `json:"operation"`
+	Status    int     `json:"status"`
+	Duration  float64 `json:"duration_ms"`
+}
+
 type Window struct {
 	At time.Time `json:"at"`
 	Summary
+	Slowest []RequestSample `json:"slowest,omitempty"`
 }
 
 type Observation struct {

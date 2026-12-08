@@ -70,7 +70,7 @@ jobs:
           printf '%s\n' "$LOADTRACE_IMAGE" > release/image.txt
           (cd release && sha256sum ./* > SHA256SUMS)
       - name: Attach PostgreSQL pilot evidence for the released commit
-        if: contains(fromJSON('["v0.3.0","v1.0.0"]'), env.RELEASE_TAG)
+        if: env.RELEASE_TAG == 'v0.3.0' || startsWith(env.RELEASE_TAG, 'v1.')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -94,7 +94,7 @@ jobs:
           tar -czf release/petclinic-evidence.tar.gz -C "$evidence" .
           (cd release && rm SHA256SUMS && sha256sum ./* > SHA256SUMS)
       - name: Verify LLM evaluation from the published image
-        if: contains(fromJSON('["v0.4.0","v1.0.0"]'), env.RELEASE_TAG)
+        if: env.RELEASE_TAG == 'v0.4.0' || startsWith(env.RELEASE_TAG, 'v1.')
         env:
           LOADTRACE_IMAGE: ghcr.io/${{ github.repository }}@${{ steps.publish.outputs.digest }}
         run: |
@@ -121,12 +121,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          if [[ "$RELEASE_TAG" == v1.0.0 ]]; then
+          if [[ -f "docs/releases/$RELEASE_TAG.md" ]]; then
+            cp test-output/browser/dashboard.png release/dashboard.png
             cp docs/validation.md release/validation.md
             printf '%s\n' "$GITHUB_SHA" > release/source-commit.txt
             (cd release && rm SHA256SUMS && sha256sum ./* > SHA256SUMS)
             gh release create "$RELEASE_TAG" release/* --target "$GITHUB_SHA" \
-              --latest --notes-file docs/releases/v1.0.0.md --title "LoadTrace QA $RELEASE_TAG"
+              --latest --notes-file "docs/releases/$RELEASE_TAG.md" --title "LoadTrace QA $RELEASE_TAG"
           else
             gh release create "$RELEASE_TAG" release/* --target "$GITHUB_SHA" --generate-notes --title "LoadTrace QA $RELEASE_TAG"
           fi

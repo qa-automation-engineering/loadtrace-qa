@@ -49,6 +49,18 @@ try {
   assert.ok(connections>=2,'WebSocket did not reconnect');
   assert.ok(run.overall.count>10);
   assert.ok((await page.locator('.metric strong').nth(3).textContent()).includes(run.overall.p99.toLocaleString('en',{maximumFractionDigits:2})));
+  const measured=run.windows.find(point=>point.slowest?.length);
+  assert.ok(measured,'missing measured requests for a completion window');
+  const chart=page.getByRole('group',{name:'p99 by one-second completion window'});
+  await chart.getByRole('button',{name:new RegExp(measured.at)}).click();
+  assert.equal(await page.getByLabel('Measured second').inputValue(),measured.at);
+  assert.equal(await page.locator('.timeline [aria-pressed=true]').count(),3);
+  assert.equal(await page.getByRole('table',{name:/Slowest measured requests/}).locator('tbody tr').count(),measured.slowest.length);
+  assert.ok((await page.getByRole('table',{name:/Slowest measured requests/}).locator('tbody tr').first().textContent()).includes(measured.slowest[0].duration_ms.toLocaleString('en',{maximumFractionDigits:2})));
+  const peak=run.windows.reduce((max, point)=>point.p99>max.p99?point:max);
+  await chart.getByRole('button',{name:new RegExp(peak.at)}).click();
+  await page.locator('.intro').click();
+  await page.screenshot({path:output+'/dashboard.png',fullPage:true});
   for (const [label,filename] of [['PDF report','browser-report.pdf'],['MD report','browser-report.md']]){
     const file=page.waitForEvent('download');
     await page.getByRole('link',{name:label}).click();

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1
+
+- Use a shared timeline for latency, request throughput, and errors.
+- Select a second to inspect the sample count, percentile rank, and up to ten slowest measured requests.
+- Verify the dashboard with a real k6 run and publish a screenshot from the browser test.
+
 ## 1.0.0
 
 - Provide a single entry point for API load testing, pull-request performance checks, and LLM evaluation.
