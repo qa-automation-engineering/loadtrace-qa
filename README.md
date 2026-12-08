@@ -1,18 +1,20 @@
 # LoadTrace QA
 
-Run a k6 load test, see where API requests spend time, and share the evidence.
+Run API load tests and check LLM responses for correctness, latency, and token use. Capture the evidence in a report or use it to enforce budgets in GitHub Actions.
 
-**Connection pool demo: p99 dropped from 3,001 ms to 122 ms** in a paired GitHub Actions run. Both scenarios used the same 9-second ramp and target rate of 35 iterations/s. The saturated pool queued requests for a connection; the control brought peak observed wait from about 2,886 ms to 0.01 ms. These are measurements from the built-in demo. [Inspect the CI run](https://github.com/qa-automation-engineering/loadtrace-qa/actions/runs/47861408963).
+[**Download the release**](https://github.com/qa-automation-engineering/loadtrace-qa/releases/latest) · [Run the API demo](#quick-start) · [Run the LLM demo](docs/llm-evaluation.md#try-it-locally) · [See the test results](docs/validation.md)
 
-![A real LoadTrace QA run, from start to connection pool diagnosis](docs/evidence/pool-demo.gif)
+| Use LoadTrace to | What you get |
+| --- | --- |
+| Investigate a slow API | k6 workloads, a live dashboard, and offline reports with evidence from the target when telemetry is available |
+| Check a pull request | Per-operation latency and error budgets, comparison with a trusted baseline, and a confirmation run before blocking |
+| Evaluate an LLM application | Deterministic response checks, time to first text, full latency, and input/output tokens together |
 
-[Open the report from the recorded demo](docs/evidence/browser-report.html) · [Download the release and paired-run data](https://github.com/qa-automation-engineering/loadtrace-qa/releases/tag/v0.1.0)
+**API demo.** With the same workload, fixing connection-pool contention reduced p99 from **3,001 ms to 122 ms** on the built-in SQLite demo. [Recorded report](docs/evidence/browser-report.html) · [CI run](https://github.com/qa-automation-engineering/loadtrace-qa/actions/runs/47861408963).
 
-LoadTrace QA combines k6 workloads, a local dashboard and evidence-linked reports. Run the built-in demos or import an API you operate. The default workflow runs without an LLM account.
+![Actual API load test from run to connection-pool diagnosis](docs/evidence/pool-demo.gif)
 
-**Catch API regressions before merge.** A pull request can check per-route latency and error budgets alongside measurements from trusted main runs. LoadTrace repeats a suspected breach and attaches an offline report and replay package. [Try the PostgreSQL-backed PetClinic example](examples/petclinic/README.md) · [Configure the GitHub Actions gate](docs/performance-gate.md).
-
-**Check LLM answers, latency and tokens in the same PR.** LoadTrace evaluates responses against deterministic rules and reports confirmed regressions even when HTTP succeeds. The fixture catches a RUB-to-USD error while aggregate correctness stays at 96/120. [Run the evaluation example](docs/llm-evaluation.md) · [See the CPU-only model pilot](docs/llm-pilot.md).
+**LLM demo.** The application returns HTTP 200 and keeps its overall score at 96/120, yet changes an invoice currency from RUB to USD. LoadTrace identifies the failed rule and confirms it in a second run. Try the loopback example without an API key. [Walkthrough](docs/llm-evaluation.md) · [Local model pilot](docs/llm-pilot.md).
 
 ## Quick start
 
