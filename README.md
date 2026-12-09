@@ -20,6 +20,8 @@ Select a point on any chart to highlight that second across all three charts and
 
 **First visit?** Open the demo to inspect a recorded test immediately. To generate your own measurements, use the local quick start below.
 
+**Implementation:** Go service and CLI, TypeScript/React browser dashboard, k6 workloads, SQLite history and a GitHub Actions integration.
+
 ## Quick start
 
 Download `compose.yaml` and `image.txt` from the [release assets](https://github.com/qa-automation-engineering/loadtrace-qa/releases/latest) into the same directory. With Docker Compose on Linux or macOS, run:
