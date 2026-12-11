@@ -22,6 +22,8 @@ Select a point on any chart to highlight that second across all three charts and
 
 **Implementation:** Go service and CLI, TypeScript/React browser dashboard, k6 workloads, SQLite history and a GitHub Actions integration.
 
+**Language choices:** Go implements the local API, CLI and workload orchestration; this fits a self-contained tool that coordinates external load-test processes. TypeScript/React handles interactive browser reports, k6 JavaScript scenarios define workloads, and SQLite stores test history. LoadTrace is a supporting performance tool, not a Java API automation framework.
+
 ## Quick start
 
 Download `compose.yaml` and `image.txt` from the [release assets](https://github.com/qa-automation-engineering/loadtrace-qa/releases/latest) into the same directory. With Docker Compose on Linux or macOS, run:
